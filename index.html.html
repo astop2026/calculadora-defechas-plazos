@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Calculadora</title>
+<style>
+body {
+    background-color: #A6D8FF;
+    font-family: "Courier PS", monospace;
+    margin: 0;
+    padding: 20px;
+}
+h1 { text-align:center; margin-bottom:30px; }
+
+/* Layout */
+.top-row { display:flex; gap:20px; justify-content:flex-start; align-items:flex-start; }
+.center-row { display:flex; gap:30px; justify-content:center; margin-top:20px; }
+
+/* Contenedores */
+.container {
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+}
+
+/* Inputs y select */
+input, select {
+    width: 100%;
+    padding: 8px;
+    margin-top: 6px;
+    border-radius: 6px;
+    border: none;
+    font-weight: bold;
+    font-family: "Courier PS", monospace;
+}
+
+/* Botones */
+button {
+    width: 100%;
+    padding: 10px;
+    margin-top: 10px;
+    border-radius: 6px;
+    border: none;
+    background-color: #1E3A5F;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+}
+button:hover { background-color: #16304d; }
+
+/* Resultados */
+.resultado {
+    margin-top: 10px;
+    padding: 10px;
+    border-radius: 6px;
+    font-weight: bold;
+    background:#D0EFFF;
+}
+
+/* Módulo feriados */
+.feriados { 
+    background:#C7A095; 
+    color:white; 
+    width:300px; 
+}
+
+/* Calculadoras: mismas dimensiones y estilo */
+.calculadora {
+    background:#E6D5F7;
+    width:300px;
+}
+.calculadora input, .calculadora select { background:#F3E9FC; }
+</style>
+</head>
+<body>
+
+<h1>Calculadora</h1>
+
+<!-- Fila superior: módulo de feriados -->
+<div class="top-row">
+    <div class="container feriados">
+        <h3>Días feriados / no laborables</h3>
+        <input type="date" id="feriadoDate" placeholder="Fecha feriado">
+        <input type="text" id="feriadoDesc" placeholder="Descripción (opcional)">
+        <button onclick="addFeriado()">Agregar feriado</button>
+        <div id="feriadosList" class="feriado-list"></div>
+    </div>
+</div>
+
+<!-- Fila central: Calculadoras 1 y 2 -->
+<div class="center-row">
+    <div class="container calculadora">
+        <h3>Calcular fecha final</h3>
+        <input type="date" id="startDate1">
+        <input type="number" id="daysCount1" placeholder="Cantidad de días">
+        <select id="dayType1">
+            <option value="corridos">Días corridos</option>
+            <option value="habiles">Días hábiles</option>
+        </select>
+        <button onclick="calcFechaFinal()">Calcular fecha final</button>
+        <button onclick="resetCalc1()">Resetear</button>
+        <div class="resultado">Fecha final: <span id="result1">-</span></div>
+    </div>
+
+    <div class="container calculadora">
+        <h3>Calcular días entre fechas</h3>
+        <input type="date" id="startDate2">
+        <input type="date" id="endDate2">
+        <select id="dayType2">
+            <option value="corridos">Días corridos</option>
+            <option value="habiles">Días hábiles</option>
+        </select>
+        <button onclick="calcDiasEntreFechas()">Calcular días</button>
+        <button onclick="resetCalc2()">Resetear</button>
+        <div class="resultado">Cantidad de días: <span id="result2">-</span></div>
+    </div>
+</div>
+
+<script>
+// ===== Lista de feriados =====
+let feriados = JSON.parse(localStorage.getItem("feriados")) || [];
+
+function renderFeriados(){
+    const listDiv = document.getElementById("feriadosList");
+    listDiv.innerHTML = "";
+    feriados.forEach((f,i)=>{
+        const div = document.createElement("div");
+        div.className = "feriado-item";
+        div.innerHTML = `${f.fecha} ${f.desc||""} <button class="remove" onclick="removeFeriado(${i})">X</button>`;
+        listDiv.appendChild(div);
+    });
+    localStorage.setItem("feriados", JSON.stringify(feriados));
+}
+
+function addFeriado(){
+    const fecha = document.getElementById("feriadoDate").value;
+    const desc = document.getElementById("feriadoDesc").value;
+    if(!fecha) return alert("Ingrese una fecha");
+    if(feriados.some(x=>x.fecha===fecha)) return alert("Ese feriado ya existe");
+    feriados.push({fecha, desc});
+    renderFeriados();
+    document.getElementById("feriadoDate").value="";
+    document.getElementById("feriadoDesc").value="";
+}
+
+function removeFeriado(index){
+    feriados.splice(index,1);
+    renderFeriados();
+}
+
+renderFeriados();
+
+// ===== Funciones de cálculo =====
+function formatDate(d){
+    return d.toISOString().split("T")[0];
+}
+
+// Calculadora 1: fecha final
+function calcFechaFinal(){
+    const start = document.getElementById("startDate1").value;
+    const days = parseInt(document.getElementById("daysCount1").value);
+    const type = document.getElementById("dayType1").value;
+    if(!start || isNaN(days)) return alert("Complete todos los datos");
+    let fecha = new Date(start+"T00:00:00");
+    let count = 0;
+    let seguridad = 0;
+    while(count<days && seguridad<1000){
+        const iso = formatDate(fecha);
+        const d = fecha.getDay();
+        const habil = (d!==0 && d!==6 && !feriados.some(x=>x.fecha===iso));
+        if(type==="corridos" || habil) count++;
+        if(count<days) fecha.setDate(fecha.getDate()+1);
+        seguridad++;
+    }
+    if(seguridad>=1000) return alert("Error en el cálculo");
+    document.getElementById("result1").innerText = fecha.toLocaleDateString();
+}
+
+// Calculadora 2: días entre fechas
+function calcDiasEntreFechas(){
+    const start = new Date(document.getElementById("startDate2").value+"T00:00:00");
+    const end = new Date(document.getElementById("endDate2").value+"T00:00:00");
+    const type = document.getElementById("dayType2").value;
+    if(!start || !end) return alert("Complete todas las fechas");
+    let temp = new Date(start);
+    let dias = 0;
+    while(temp <= end){
+        const iso = formatDate(temp);
+        const d = temp.getDay();
+        const habil = (d!==0 && d!==6 && !feriados.some(x=>x.fecha===iso));
+        if(type==="corridos" || habil) dias++;
+        temp.setDate(temp.getDate()+1);
+    }
+    document.getElementById("result2").innerText = dias;
+}
+
+// Resetear calculadoras
+function resetCalc1(){
+    document.getElementById("startDate1").value="";
+    document.getElementById("daysCount1").value="";
+    document.getElementById("dayType1").value="corridos";
+    document.getElementById("result1").innerText="-";
+}
+
+function resetCalc2(){
+    document.getElementById("startDate2").value="";
+    document.getElementById("endDate2").value="";
+    document.getElementById("dayType2").value="corridos";
+    document.getElementById("result2").innerText="-";
+}
+</script>
+
+</body>
+</html>
